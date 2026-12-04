@@ -1,0 +1,22 @@
+# Job submission configuration file
+#
+---
+
+batch_connect:
+  template: "basic"
+  conn_params:
+    - csrf_token
+
+script:
+  native:
+    # Single-node, single-task allocation with multiple CPUs per task
+    - "--nodes=1"
+    - "--ntasks=1"
+    - "--cpus-per-task=<%= [cores.to_i, 1].max %>"
+    # Memory for the job (`sbatch --mem`).
+    # Without this, Slurm would default to ~1TB per node
+    - "--mem=<%= mem.present? ? mem.strip : '16G' %>"
+<% if gpus.to_i.positive? -%>
+    # Requested GPUs (sbatch --gres); use partition 'gpu'
+    - "--gres=gpu:<%= gpus.to_i %>"
+<% end -%>

@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+
+# Benchmark info
+echo "TIMING - Starting main script at: $(date)"
+
+# Container image selected in the OOD form
+RSTUDIO_SERVER_IMAGE="<%= context.r_image %>"
+
+# Node-local scratch for RStudio state and SQLite (keep off /mnt!)
+WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/rstudio-${SLURM_JOB_ID:-$$}.XXXXXX")
+trap 'rm -rf "$WORKDIR"' EXIT
+mkdir -p "$WORKDIR/run" "$WORKDIR/var-lib" "$WORKDIR/tmp"
+
+# Point RStudio's SQLite DB to local disk to avoid NFS locking issues
+cat > "$WORKDIR/database.conf" <<EOF
+provider=sqlite
+directory=/var/lib/rstudio-server
+EOF
+
+# Secure cookie key for session authentication (stored in /var/run/rstudio-server)
+uuidgen > "$WORKDIR/run/secure-cookie-key"
+chmod 0600 "$WORKDIR/run/secure-cookie-key"
+
+# PAM auth helper used by RStudio inside the container (visible via /mnt bind)
+RSTUDIO_AUTH="${PWD}/bin/auth"
+chmod 700 "${RSTUDIO_AUTH}"
+
+# Generate an rsession wrapper script so rsession output is logged in the job dir
+RSESSION_WRAPPER_FILE="${PWD}/rsession.sh"
+(
+umask 077
+cat > "${RSESSION_WRAPPER_FILE}" << EOL
+#!/usr/bin/env bash
+
+export RSESSION_LOG_FILE="${PWD}/rsession.log"
+exec &>>"\${RSESSION_LOG_FILE}"
+
+echo "Launching rsession..."
+set -x
+exec /usr/lib/rstudio-server/bin/rsession "\${@}"
+EOL
+)
+chmod 700 "${RSESSION_WRAPPER_FILE}"
+
+# Export environment variables into the clean container environment
+export APPTAINERENV_USER="${USER}"
+export APPTAINERENV_RSTUDIO_PASSWORD="${RSTUDIO_PASSWORD}"
+export APPTAINERENV_SLURM_CPUS_PER_TASK="${SLURM_CPUS_PER_TASK:-1}"
+export APPTAINERENV_OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
+
+# Set working directory to home directory
+cd "${HOME}"
+
+echo "TIMING - Starting RStudio Server at: $(date)"
+set -x
+
+# Launch RStudio Server rootless inside Apptainer
+apptainer exec \
+  --cleanenv \
+<% if context.gpus.to_i.positive? -%>
+  --nv \
+<% end -%>
+  --bind "$WORKDIR/run:/var/run/rstudio-server" \
+  --bind "$WORKDIR/var-lib:/var/lib/rstudio-server" \
+  --bind "$WORKDIR/tmp:/tmp" \
+  --bind "$WORKDIR/database.conf:/etc/rstudio/database.conf" \
+  --bind /mnt:/mnt \
+  "${RSTUDIO_SERVER_IMAGE}" \
+  rserver \
+    --www-port="${port}" \
+    --server-user="${USER}" \
+    --server-data-dir=/var/run/rstudio-server \
+    --secure-cookie-key-file=/var/run/rstudio-server/secure-cookie-key \
+    --auth-none=0 \
+    --auth-pam-helper-path="${RSTUDIO_AUTH}" \
+    --auth-pam-require-password-prompt=0 \
+    --auth-encrypt-password=0 \
+    --auth-timeout-minutes=0 \
+    --auth-stay-signed-in-days=30 \
+    --rsession-path="${RSESSION_WRAPPER_FILE}"
+
+echo "Apptainer exited..."

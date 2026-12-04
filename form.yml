@@ -1,0 +1,57 @@
+# Batch Connect app configuration file
+#
+# @note Used to define the submitted cluster, title, description, and
+#   hard-coded/user-defined attributes that make up this Batch Connect app.
+---
+
+# **MUST** set cluster id here that matches cluster configuration file located
+# under /etc/ood/config/clusters.d/*.yml
+cluster: "cluster"
+
+attributes:
+  # Apptainer container image to launch RStudio Server from
+  r_image:
+    widget: "select"
+    label: "RStudio image"
+    options:
+      - [ "rocker/rstudio (R 4.6.2 — base RStudio Server)", "/mnt/containers/images/rstudio/rstudio-4.6.2.sif" ]
+      - [ "rocker/tidyverse (R 4.6.2 — adds tidyverse & devtools)", "/mnt/containers/images/rstudio/tidyverse-4.6.2.sif" ]
+      - [ "rocker/verse (R 4.6.2 — adds TeX & publishing packages)", "/mnt/containers/images/rstudio/verse-4.6.2.sif" ]
+      - [ "rocker/geospatial (R 4.6.2 — adds geospatial packages)", "/mnt/containers/images/rstudio/geospatial-4.6.2.sif" ]
+      - [ "rocker/ml (R 4.6.2 — CUDA + tidyverse + Python/reticulate)", "/mnt/containers/images/rstudio/ml-latest.sif" ]
+    help: "Container image from the [Rocker Project image list](https://rocker-project.org/images/) (versioned stack, stored under `/mnt/containers/images/rstudio`). Choose `rocker/ml` for GPU/CUDA workloads."
+
+  # CPU cores for the RStudio job (sbatch --cpus-per-task)
+  cores:
+    widget: "number_field"
+    value: "1"
+    min: 1
+    max: 256
+    label: "CPU cores"
+    help: "CPU cores for this RStudio session (single node). CPU nodes have 256 cores; the GPU node has 224."
+
+  # Memory for the RStudio job (sbatch --mem)
+  mem:
+    widget: "text_field"
+    value: "16G"
+    label: "Memory"
+    help: "Memory for this RStudio session, in Slurm units (e.g. 4G, 32G, 1T). Most sessions are fine with 16G."
+
+  # GPUs for the RStudio job (sbatch --gres=gpu:N)
+  gpus:
+    widget: "number_field"
+    value: "0"
+    min: 0
+    max: 2
+    label: "GPUs"
+    help: "GPUs to allocate (0 = CPU only). For using GPUs, you will have to select the 'gpu' partition (hpc-nodegpu01, up to 2x NVIDIA H100 80GB)."
+
+form:
+  - r_image
+  - bc_account
+  - bc_queue
+  - cores
+  - mem
+  - gpus
+  - bc_num_hours
+  - bc_email_on_started
