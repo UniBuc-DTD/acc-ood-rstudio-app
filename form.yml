@@ -54,4 +54,5 @@ form:
   - mem
   - gpus
   - bc_num_hours
-  - bc_email_on_started
+  # Our Slurm install doesn't have an e-mail account configured yet
+  # - bc_email_on_started
